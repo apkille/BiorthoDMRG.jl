@@ -17,7 +17,7 @@ function _adjoint_which(which::Symbol, E::Number, phi_chi::ITensor)
 end
 
 """
-    sssolver(P::LindbladProjMPO, phi; tol, krylovdim, maxiter, refine_maxiter, verbosity)
+    sssolver(P::LindbladProjMPO, phi; tol, krylovdim, maxiter, verbosity)
 
 Local solver of `steadystate`. With `⟨φ₁| = P.bra1` the trace functional on the window,
 `phi` is rescaled to unit trace, `⟨φ₁|phi⟩ = 1`, and GMRES started from zero solves the
@@ -32,11 +32,9 @@ bordered operator has the spectrum of `P` with the eigenvalue `0` replaced by `-
 is nonsingular, and the solution unique, if and only if the null space of `P` is
 one-dimensional and not orthogonal to `|φ₁⟩`.
 
-The solution is refined by solving the bordered system for the residual `r` of the
-previous solution, until `‖r‖` is below `tol`, stops decreasing, or `refine_maxiter`
-refinements have been made. The constraint then holds to the accuracy of the solve,
-`⟨φ₁|δ⟩ = ⟨φ₁|r⟩` up to rounding, and a rounding component of `P phi` along `|φ₁⟩` enters
-`δ` only along the null vector of `P`, so it changes the trace of `x` but not its
+The constraint holds to the accuracy of the solve: for the residual `r` of the bordered
+system, `⟨φ₁|δ⟩ = ⟨φ₁|r⟩` up to rounding. A rounding component of `P phi` along `|φ₁⟩`
+enters `δ` only along the null vector of `P`, so it changes the trace of `x` but not its
 direction. `tol`, `krylovdim`, `maxiter` and `verbosity` are passed to `KrylovKit.linsolve`.
 
 Returns `(λ, x, info)`. `λ` is the Rayleigh quotient of `x`, zero at convergence.
@@ -45,22 +43,12 @@ Returns `(λ, x, info)`. `λ` is the Rayleigh quotient of `x`, zero at convergen
 """
 function sssolver(
         P::LindbladProjMPO, phi::ITensor;
-        tol::Real = 1.0e-14, krylovdim::Int = 30, maxiter::Int = 10, refine_maxiter::Int = 3,
-        verbosity::Int = 0,
+        tol::Real = 1.0e-14, krylovdim::Int = 30, maxiter::Int = 10, verbosity::Int = 0,
     )
     û = dag(P.bra1) / norm(P.bra1)
     bordered(v) = P(v) - û * scalar(dag(û) * v)
     phi = phi / scalar(P.bra1 * phi)
-    b = P(phi)
-    δ, r = 0 * phi, b
-    for _ in 0:refine_maxiter
-        norm(r) > tol || break
-        e, _ = linsolve(bordered, r, 0 * r; tol, krylovdim, maxiter, verbosity)
-        δ′ = δ + e
-        r′ = b - bordered(δ′)
-        norm(r′) < norm(r) || break
-        δ, r = δ′, r′
-    end
+    δ, _ = linsolve(bordered, P(phi), 0 * phi; tol, krylovdim, maxiter, verbosity)
     x = phi - δ
     Px = P(x)
     λ = scalar(dag(x) * Px) / scalar(dag(x) * x)

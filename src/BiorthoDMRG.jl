@@ -18,7 +18,7 @@ vectorized identity |1⟩, which the vectorized site indices determine, and keep
 
     (P_{ℓ1}† 𝓛 P_{ℓρ} - |φ_1⟩⟨φ_1| / ⟨φ_1|φ_1⟩) |δφ⟩ = P_{ℓ1}† 𝓛 P_{ℓρ} |φ_ρ⟩,
 
-whose solution satisfies ⟨φ_1|δφ⟩ = 0, refines it, and replaces |φ_ρ⟩ by |φ_ρ⟩ - |δφ⟩.
+whose solution satisfies ⟨φ_1|δφ⟩ = 0, and replaces |φ_ρ⟩ by |φ_ρ⟩ - |δφ⟩.
 """
 module BiorthoDMRG
 

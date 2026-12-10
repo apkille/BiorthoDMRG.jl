@@ -110,6 +110,29 @@ Random.seed!(1234)
         @test_throws BoundsError ITensorMPS.position!(P, rho, length(v))
     end
 
+    @testset "sssolver: unit-trace local null vector, independent of the starting tensor" begin
+        ε = 0.5
+        s = siteinds("S=1/2", 4)
+        v = vectorized_siteinds(s)
+        𝓛 = lindbladian(xxz(s; Δ), [sqrt(ε) * op("S+", s[1]), sqrt(ε) * op("S-", s[4])], v)
+        P = LindbladProjMPO(𝓛)
+        # Bond dimension 2 truncates the environments, so P_{ℓ1} ≠ P_{ℓρ} and the projected
+        # operator can have eigenvalues with positive real part, on which restarted GMRES
+        # stagnates. A Krylov dimension of 64 covers every window, so GMRES is not restarted.
+        rho = random_mps(ComplexF64, v; linkdims = 2)
+        for ℓ in 1:(length(v) - 1)
+            orthogonalize!(rho, ℓ)
+            ITensorMPS.position!(P, rho, ℓ)
+            phi = rho[ℓ] * rho[ℓ + 1]
+            λ, x, info = sssolver(P, phi; krylovdim = 64, maxiter = 2)
+            @test scalar(P.bra1 * x) ≈ 1 rtol = 1.0e-11
+            @test info.residual ≤ 1.0e-10
+            @test abs(λ) ≤ 1.0e-10
+            _, x′, _ = sssolver(P, random_itensor(ComplexF64, inds(phi)); krylovdim = 64, maxiter = 2)
+            @test norm(x′ - x) ≤ 1.0e-10 * norm(x)
+        end
+    end
+
     @testset "steadystate: single qubit with amplitude damping" begin
         γ = 0.7
         s = siteinds("S=1/2", 1)
@@ -117,9 +140,9 @@ Random.seed!(1234)
         id = vectorized_identity(v)
         𝓛 = lindbladian(0 * MPO(s, "Id"), [sqrt(γ) * op("S-", s[1])], v)
         λ, rho = steadystate(𝓛; sskw...)
-        @test abs(λ) ≤ 1.0e-10
-        @test inner(id, rho) ≈ 1
-        @test trace_with(MPO(s, ["Sz"]), rho, v) ≈ -1 / 2
+        @test abs(λ) ≤ 1.0e-12
+        @test inner(id, rho) ≈ 1 rtol = 1.0e-12
+        @test trace_with(MPO(s, ["Sz"]), rho, v) ≈ -1 / 2 rtol = 1.0e-12
     end
 
     @testset "steadystate: driven XXZ against exact diagonalization" begin
@@ -128,19 +151,21 @@ Random.seed!(1234)
         v = vectorized_siteinds(s)
         id = vectorized_identity(v)
         𝓛 = lindbladian(xxz(s; Δ), [sqrt(ε) * op("S+", s[1]), sqrt(ε) * op("S-", s[4])], v)
-        F = eigen(dense_matrix(𝓛, v))
+        Lm = dense_matrix(𝓛, v)
+        F = eigen(Lm)
         w = F.vectors[:, argmax(real.(F.values))]
+        w /= dot(dense_vector(id, v), w)
         obs = BiorthoObserver(; H = 𝓛)
         λ, rho = steadystate(𝓛; observer = obs, sskw...)
         r = dense_vector(rho, v)
-        @test abs(λ) ≤ 1.0e-8
-        @test inner(id, rho) ≈ 1
-        @test abs(dot(w, r)) ≈ norm(w) * norm(r) rtol = 1.0e-6
+        @test abs(λ) ≤ 1.0e-10
+        @test inner(id, rho) ≈ 1 rtol = 1.0e-11
+        @test norm(r - w) ≤ 1.0e-10 * norm(w)
+        @test norm(Lm * r) ≤ 1.0e-10 * norm(Lm) * norm(r)
         @test first(last(obs.residuals)) ≤ 1.0e-6
 
         # a correlated initial state reaches the same steady state
         _, rho′ = steadystate(𝓛, random_mps(ComplexF64, v; linkdims = 4); sskw...)
-        r′ = dense_vector(rho′, v)
-        @test abs(dot(w, r′)) ≈ norm(w) * norm(r′) rtol = 1.0e-6
+        @test norm(dense_vector(rho′, v) - w) ≤ 1.0e-10 * norm(w)
     end
 end
