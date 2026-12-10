@@ -14,11 +14,11 @@ For the steady state of a Lindbladian 𝓛, `steadystate` holds the left state f
 vectorized identity |1⟩, which the vectorized site indices determine, and keeps
 |ρ⟩ = P_{ℓρ}|φ_ρ⟩ in the mixed canonical gauge. With the test map P_{ℓ1} of
 `LindbladProjMPO`, which satisfies P_{ℓ1}†P_{ℓρ} = 1 and P_{ℓ1}|φ_1⟩ = |1⟩ for
-|φ_1⟩ = P_{ℓρ}†|1⟩, each bond update solves
+|φ_1⟩ = P_{ℓρ}†|1⟩, each bond update solves the bordered system
 
-    P_{ℓ1}† 𝓛 P_{ℓρ} |δφ⟩ = P_{ℓ1}† 𝓛 P_{ℓρ} |φ_ρ⟩,     ⟨φ_1|δφ⟩ = 0,
+    (P_{ℓ1}† 𝓛 P_{ℓρ} - |φ_1⟩⟨φ_1| / ⟨φ_1|φ_1⟩) |δφ⟩ = P_{ℓ1}† 𝓛 P_{ℓρ} |φ_ρ⟩,
 
-and replaces |φ_ρ⟩ by |φ_ρ⟩ - |δφ⟩.
+whose solution satisfies ⟨φ_1|δφ⟩ = 0, and replaces |φ_ρ⟩ by |φ_ρ⟩ - |δφ⟩.
 """
 module BiorthoDMRG
 
