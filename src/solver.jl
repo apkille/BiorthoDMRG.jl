@@ -17,19 +17,27 @@ function _adjoint_which(which::Symbol, E::Number, phi_chi::ITensor)
 end
 
 """
-    sssolver(P::LindbladProjMPO, phi; tol, krylovdim, maxiter, verbosity)
+    sssolver(P::LindbladProjMPO, phi; tol, krylovdim, maxiter, refine_maxiter, verbosity)
 
 Local solver of `steadystate`. With `⟨φ₁| = P.bra1` the trace functional on the window,
-`phi` is rescaled to unit trace, `⟨φ₁|phi⟩ = 1`, and GMRES started from zero solves
+`phi` is rescaled to unit trace, `⟨φ₁|phi⟩ = 1`, and GMRES started from zero solves the
+bordered system
 
-    P δ = P phi,    ⟨φ₁|δ⟩ = 0.
+    (P - |φ₁⟩⟨φ₁| / ⟨φ₁|φ₁⟩) δ = P phi.
 
-Then `x = phi - δ` is the right null vector of `P` with unit trace, the result of one step
-of inverse iteration with the shift at the known eigenvalue `0`. `⟨φ₁|` is an exact left
-null vector of `P`, so `P` maps the orthogonal complement of `|φ₁⟩` into itself, and the
-projections onto that complement remove only rounding errors. The solution is unique if
-and only if the null space of `P` is one-dimensional and not orthogonal to `|φ₁⟩`.
-`tol`, `krylovdim`, `maxiter` and `verbosity` are passed to `KrylovKit.linsolve`.
+`⟨φ₁|` is an exact left null vector of `P`, so contracting with it gives `⟨φ₁|δ⟩ = 0`, and
+then `P δ = P phi`. Then `x = phi - δ` is the right null vector of `P` with unit trace, the
+result of one step of inverse iteration with the shift at the known eigenvalue `0`. The
+bordered operator has the spectrum of `P` with the eigenvalue `0` replaced by `-1`, so it
+is nonsingular, and the solution unique, if and only if the null space of `P` is
+one-dimensional and not orthogonal to `|φ₁⟩`.
+
+The solution is refined by solving the bordered system for the residual `r` of the
+previous solution, until `‖r‖` is below `tol`, stops decreasing, or `refine_maxiter`
+refinements have been made. The constraint then holds to the accuracy of the solve,
+`⟨φ₁|δ⟩ = ⟨φ₁|r⟩` up to rounding, and a rounding component of `P phi` along `|φ₁⟩` enters
+`δ` only along the null vector of `P`, so it changes the trace of `x` but not its
+direction. `tol`, `krylovdim`, `maxiter` and `verbosity` are passed to `KrylovKit.linsolve`.
 
 Returns `(λ, x, info)`. `λ` is the Rayleigh quotient of `x`, zero at convergence.
 `info.cosangle` is the cosine between `x` and `|φ₁⟩`, which vanishes as the null vector of
@@ -37,18 +45,27 @@ Returns `(λ, x, info)`. `λ` is the Rayleigh quotient of `x`, zero at convergen
 """
 function sssolver(
         P::LindbladProjMPO, phi::ITensor;
-        tol::Real = 1.0e-14, krylovdim::Int = 30, maxiter::Int = 10, verbosity::Int = 0,
+        tol::Real = 1.0e-14, krylovdim::Int = 30, maxiter::Int = 10, refine_maxiter::Int = 3,
+        verbosity::Int = 0,
     )
     û = dag(P.bra1) / norm(P.bra1)
-    project(v) = v - û * scalar(dag(û) * v)
+    bordered(v) = P(v) - û * scalar(dag(û) * v)
     phi = phi / scalar(P.bra1 * phi)
-    δ, _ = linsolve(
-        v -> project(P(project(v))), project(P(phi)), 0 * phi; tol, krylovdim, maxiter, verbosity
-    )
-    x = phi - project(δ)
+    b = P(phi)
+    δ, r = 0 * phi, b
+    for _ in 0:refine_maxiter
+        norm(r) > tol || break
+        e, _ = linsolve(bordered, r, 0 * r; tol, krylovdim, maxiter, verbosity)
+        δ′ = δ + e
+        r′ = b - bordered(δ′)
+        norm(r′) < norm(r) || break
+        δ, r = δ′, r′
+    end
+    x = phi - δ
     Px = P(x)
     λ = scalar(dag(x) * Px) / scalar(dag(x) * x)
-    return λ, x, (; cosangle = 1 / (norm(P.bra1) * norm(x)), residual = norm(Px) / norm(x))
+    cosangle = abs(scalar(P.bra1 * x)) / (norm(P.bra1) * norm(x))
+    return λ, x, (; cosangle, residual = norm(Px) / norm(x))
 end
 
 """

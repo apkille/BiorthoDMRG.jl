@@ -43,21 +43,22 @@ The left state stays fixed at the vectorized identity, which `LindbladProjMPO` b
 from the site indices of `𝓛`, and only `rho` is swept, in the mixed canonical gauge.
 Each window covers two sites, and every cut lies between physical sites, where the
 identity factorizes and the test map of `LindbladProjMPO` exists whenever `tr ρ ≠ 0`. At
-each window `sssolver` removes the traceless part of the window tensor, which is then
-split back into site tensors by SVDs truncated with `maxdim`, `mindim` and `cutoff`.
-`rho0` is any state on the sites of `𝓛` with nonzero trace. Without it, the sweeps start
-from the maximally mixed state. The last form takes a `Sweeps` object, while the others build
-it from the keywords.
+each window `sssolver` removes the traceless part of the window tensor with a refined
+bordered solve, and the result is split back into site tensors by SVDs truncated with
+`maxdim`, `mindim` and `cutoff`. `rho0` is any state on the sites of `𝓛` with nonzero
+trace. Without it, the sweeps start from the maximally mixed state. The last form takes a
+`Sweeps` object, while the others build it from the keywords.
 
 `observer` is an ITensorMPS observer or a `BiorthoObserver`, which records the
-vectorized identity as the left state. `outputlevel` is as in `ITensorMPS.dmrg`, and the
-`linsolve_*` keywords are passed to `sssolver`. `noise` must be zero and indices must be
-dense.
+vectorized identity as the left state. `outputlevel` is as in `ITensorMPS.dmrg`, the
+`linsolve_*` keywords are passed to `sssolver`, and `refine_maxiter` bounds the number of
+its refinements. `noise` must be zero and indices must be dense.
 """
 function steadystate(
         𝓛::MPO, rho0::MPS, sweeps::Sweeps;
         observer = ITensorMPS.NoObserver(), outputlevel::Int = 1, linsolve_tol::Real = 1.0e-14,
         linsolve_krylovdim::Int = 30, linsolve_maxiter::Int = 10, linsolve_verbosity::Int = 0,
+        refine_maxiter::Int = 3,
     )
     nsw = ITensorMPS.nsweep(sweeps)
     any(sw -> ITensorMPS.noise(sweeps, sw) > 0, 1:nsw) &&
@@ -73,7 +74,7 @@ function steadystate(
     n = _windowsize(P)
     solver_kwargs = (;
         tol = linsolve_tol, krylovdim = linsolve_krylovdim, maxiter = linsolve_maxiter,
-        verbosity = linsolve_verbosity,
+        refine_maxiter, verbosity = linsolve_verbosity,
     )
     λ = zero(ComplexF64)
     for sw in 1:nsw
