@@ -35,7 +35,13 @@ one-dimensional and not orthogonal to `|φ₁⟩`.
 The constraint holds to the accuracy of the solve: for the residual `r` of the bordered
 system, `⟨φ₁|δ⟩ = ⟨φ₁|r⟩` up to rounding. A rounding component of `P phi` along `|φ₁⟩`
 enters `δ` only along the null vector of `P`, so it changes the trace of `x` but not its
-direction. `tol`, `krylovdim`, `maxiter` and `verbosity` are passed to `KrylovKit.linsolve`.
+direction.
+
+`tol` is relative to the norm of the rescaled `phi`: GMRES stops once the residual of the
+bordered system is below `tol * norm(phi)`. Since `‖φ₁‖ ≤ ‖1‖ = d^(N/2)` on `N` sites of
+dimension `d`, a unit-trace `phi` has norm at least `d^(-N/2)`, with near equality close
+to the maximally mixed state.
+ `krylovdim`, `maxiter` and `verbosity` are passed to `KrylovKit.linsolve`.
 
 Returns `(λ, x, info)`. `λ` is the Rayleigh quotient of `x`, zero at convergence.
 `info.cosangle` is the cosine between `x` and `|φ₁⟩`, which vanishes as the null vector of
@@ -48,7 +54,9 @@ function sssolver(
     û = dag(P.bra1) / norm(P.bra1)
     bordered(v) = P(v) - û * scalar(dag(û) * v)
     phi = phi / scalar(P.bra1 * phi)
-    δ, _ = linsolve(bordered, P(phi), 0 * phi; tol, krylovdim, maxiter, verbosity)
+    δ, _ = linsolve(
+        bordered, P(phi), 0 * phi; tol = tol * norm(phi), krylovdim, maxiter, verbosity,
+    )
     x = phi - δ
     Px = P(x)
     λ = scalar(dag(x) * Px) / scalar(dag(x) * x)
