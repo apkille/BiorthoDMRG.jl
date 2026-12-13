@@ -28,7 +28,7 @@ E, chi, psi = biorthodmrg(H, psi0; observer = obs, kw...)
 ## Basic explanation
 
 Ordinary DMRG minimizes the Rayleigh quotient
-$\langle\psi|H|\psi\rangle / \langle\psi|\psi\rangle$. When $H$ is not normal, the
+$\langle\psi|H|\psi\rangle / \langle\psi|\psi\rangle$. When $H$ is non-Hermitian, the
 stationary points of this quotient are not eigenvectors, because such a point would have
 to be a left and a right eigenvector at once. Biorthogonal DMRG uses the two-sided
 quotient
@@ -40,6 +40,8 @@ E = \frac{\langle\chi|H|\psi\rangle}{\langle\chi|\psi\rangle},
 whose stationary points are exactly the eigenvalues together with their eigenvectors.
 Varying $\langle\chi|$ gives $H|\psi\rangle = E|\psi\rangle$, and varying $|\psi\rangle$
 gives $\langle\chi|H = E\langle\chi|$.
+
+## A dive into the technical part
 
 Both states are MPSs on the same sites, with the same link indices. At bond $\ell$, each
 state is a two-site block placed into the rest of its chain,
@@ -61,8 +63,7 @@ that keeps the gauge, and the sweep moves on, left to right and back, as in two-
 DMRG.
 
 It is important to say that there is no variational principle in biorthogonal DMRG. $E$ is a ratio of linear functions of the components
-of $\langle\chi|$ and of $|\psi\rangle$, so it is holomorphic in each, and its real part
-has no local minimum. Every stationary point is a saddle. $E$ is therefore not an upper
+of $\langle\chi|$ and of $|\psi\rangle$, so every stationary point is a saddle. $E$ is therefore not an upper
 bound and need not decrease from sweep to sweep.
 
 The accuracy depends on how far $H$ is from normal, through the condition number
